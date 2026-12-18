@@ -1599,64 +1599,162 @@ window.Editor = (function () {
         return true;
     }
 
-    function cellIndex(cell) {
-        return Array.prototype.indexOf.call(cell.parentNode.children, cell);
+    // Work in visual grid coordinates. A DOM cell index ignores both colspans
+    // and slots already occupied by an earlier row. table.rows excludes nested tables.
+    function editGrid() {
+        const cell = currentCell();
+        if (!cell || !el.contains(cell)) { return null; }
+        const table = cell.closest('table');
+        if (!table || !el.contains(table)) { return null; }
+        const rows = Array.from(table.rows);
+        const bands = rows.map(function () { return []; });
+        const cells = [];
+        let width = 0, target, until = [];
+        for (let y = 0; y < rows.length; y++) {
+            const row = rows[y];
+            if (!y || row.parentNode !== rows[y - 1].parentNode) { until = []; }
+            let x = 0;
+            for (const td of Array.from(row.cells)) {
+                while (until[x] > y) { x++; }
+                const end = x + td.colSpan;
+                const bottom = y + td.rowSpan;
+                // The document format stores spans in [1,100]. Do not partially
+                // edit an overlapping or unsupported layout.
+                if (!td.rowSpan || td.rowSpan > 100 || td.colSpan > 100) { return null; }
+                for (let i = x; i < end; i++) {
+                    if (until[i] > y) { return null; }
+                    until[i] = bottom;
+                }
+                const box = { td: td, left: x, right: end, top: y, bottom: bottom };
+                if (td === cell) { target = box; }
+                cells.push(box);
+                bands[y].push(box);
+                x = end;
+            }
+            width = Math.max(width, x);
+        }
+        return target ? { table, rows, cells, bands, width, target } : null;
     }
 
     function fireInput() {
         el.dispatchEvent(new Event('input', { bubbles: true }));
     }
 
+    function emptyCell() {
+        const td = document.createElement('td');
+        td.innerHTML = '<p><br></p>';
+        return td;
+    }
+
+    function resizeSpan(td, attr, size) {
+        if (size === 1) { td.removeAttribute(attr); }
+        else { td.setAttribute(attr, String(size)); }
+    }
+
     function addRow(below) {
-        const cell = currentCell();
-        if (!cell) { return; }
-        const row = cell.parentNode;
-        const cols = row.children.length;
-        const nr = document.createElement('tr');
-        for (let i = 0; i < cols; i++) {
-            const td = document.createElement('td');
-            td.innerHTML = '<p><br></p>';
-            nr.appendChild(td);
+        const g = editGrid();
+        if (!g) { return; }
+        const row = g.rows[g.target.top];
+        const at = g.target.top + (below ? 1 : 0);
+        const crossing = g.cells.filter(b => b.top < at && at < b.bottom &&
+            g.rows[b.top].parentNode === row.parentNode);
+        if (crossing.some(b => b.td.rowSpan >= 100)) { return; }
+        let count = g.width;
+        for (const b of crossing) {
+            b.td.rowSpan++;
+            count -= b.right - b.left;
         }
+        const nr = document.createElement('tr');
+        for (let i = 0; i < count; i++) { nr.appendChild(emptyCell()); }
         row.parentNode.insertBefore(nr, below ? row.nextSibling : row);
         fireInput();
     }
 
+    // Keep explicit column tracks from a pasted table aligned with the cells.
+    function editTracks(table, at, adding) {
+        let start = 0;
+        for (const group of Array.from(table.children)) {
+            if (group.tagName !== 'COLGROUP') { continue; }
+            const cols = Array.from(group.children).filter(c => c.tagName === 'COL');
+            for (const col of (cols.length ? cols : [group])) {
+                const end = start + col.span;
+                if (at < end) {
+                    if (adding && at === start) {
+                        col.before(document.createElement(col.localName));
+                    } else if (adding) {
+                        if (col.span >= 100) { return false; }
+                        col.span++;
+                    } else if (col.span > 1) {
+                        resizeSpan(col, 'span', col.span - 1);
+                    } else if (cols.length <= 1) {
+                        group.remove();
+                    } else { col.remove(); }
+                    return true;
+                }
+                start = end;
+            }
+        }
+        return true;
+    }
+
     function addColumn(right) {
-        const cell = currentCell();
-        if (!cell) { return; }
-        const idx = cellIndex(cell);
-        const table = cell.closest('table');
-        table.querySelectorAll('tr').forEach(function (tr) {
-            const td = document.createElement('td');
-            td.innerHTML = '<p><br></p>';
-            const ref = tr.children[idx];
-            tr.insertBefore(td, right ? (ref ? ref.nextSibling : null) : ref);
+        const g = editGrid();
+        if (!g) { return; }
+        const at = right ? g.target.right : g.target.left;
+        const crossing = g.cells.filter(b => b.left < at && at < b.right);
+        if (crossing.some(b => b.td.colSpan >= 100) || !editTracks(g.table, at, true)) { return; }
+        const covered = new Set();
+        for (const b of crossing) {
+            b.td.colSpan++;
+            for (let y = b.top; y < b.bottom && y < g.rows.length &&
+                    g.rows[y].parentNode === g.rows[b.top].parentNode; y++) { covered.add(y); }
+        }
+        g.rows.forEach(function (row, y) {
+            if (covered.has(y)) { return; }
+            const ref = g.bands[y].find(b => b.left >= at);
+            row.insertBefore(emptyCell(), ref ? ref.td : null);
         });
         fireInput();
     }
 
     function deleteRow() {
-        const cell = currentCell();
-        if (!cell) { return; }
-        const table = cell.closest('table');
-        if (table.querySelectorAll('tr').length <= 1) { table.remove(); }
-        else { cell.parentNode.remove(); }
+        const g = editGrid();
+        if (!g) { return; }
+        const y = g.target.top, row = g.rows[y], next = g.rows[y + 1];
+        if (g.rows.length === 1) { g.table.remove(); }
+        else {
+            // Anchors in both rows are already ordered. Scan the next row once.
+            let index = 0;
+            for (const b of g.cells) {
+                if (b.top > y || b.bottom <= y || g.rows[b.top].parentNode !== row.parentNode) { continue; }
+                if (b.top === y) {
+                    if (b.bottom === y + 1 || !next || next.parentNode !== row.parentNode) { continue; }
+                    // The anchor is going away but its rectangle continues below.
+                    const below = g.bands[y + 1];
+                    while (index < below.length && below[index].left < b.left) { index++; }
+                    const ref = below[index];
+                    next.insertBefore(b.td, ref ? ref.td : null);
+                }
+                resizeSpan(b.td, 'rowspan', b.td.rowSpan - 1);
+            }
+            row.remove();
+        }
         fireInput();
     }
 
     function deleteColumn() {
-        const cell = currentCell();
-        if (!cell) { return; }
-        const idx = cellIndex(cell);
-        const table = cell.closest('table');
-        const rows = table.querySelectorAll('tr');
-        if (rows[0].children.length <= 1) {
-            table.remove();
-        } else {
-            rows.forEach(function (tr) {
-                if (tr.children[idx]) { tr.children[idx].remove(); }
-            });
+        const g = editGrid();
+        if (!g) { return; }
+        // Like deleteRow, choose the first occupied track of a merged selection.
+        const x = g.target.left;
+        if (g.width === 1) { g.table.remove(); }
+        else {
+            editTracks(g.table, x, false);
+            for (const b of g.cells) {
+                if (x < b.left || x >= b.right) { continue; }
+                if (b.td.colSpan === 1) { b.td.remove(); }
+                else { resizeSpan(b.td, 'colspan', b.td.colSpan - 1); }
+            }
         }
         fireInput();
     }

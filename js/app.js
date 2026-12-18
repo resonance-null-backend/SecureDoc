@@ -564,6 +564,7 @@
 
     /** -> 'opened' | 'locked' (the file needs a passphrase, or this one is wrong) | 'failed' */
     async function tryOpen(file, phrase) {
+        let opened = false;
         try {
             setBusy(phrase ? 'Decrypting the document…' : 'Opening the document…');
             // Same freeze as a save when there is no worker: decrypting derives the key too.
@@ -575,6 +576,7 @@
             );
             const doc = await Sdoc.decode(file, phrase);
             installOpened(doc, file, phrase);
+            opened = true;
             return 'opened';
         } catch (e) {
             if (e && e.code === 'wrong_password') return 'locked';
@@ -585,6 +587,9 @@
         } finally {
             setBusy(null);
             hideBusy();
+            // Closing the busy dialog hands the focus back to the now hidden Open screen;
+            // take it to the editor, where installOpened already put the caret.
+            if (opened) Editor.focus();
         }
     }
 
@@ -672,11 +677,13 @@
         Editor.clearMedia();
         Editor.load('<p><br></p>');
         openInEditor(true);
+        Editor.focus(); // the Create button just got hidden: start typing at once
         status('Created — save it to write the file to disk');
     });
 
     // ── import: parse a DOCX into content+media (password entered above is used on save) ──
     async function importDocx(file) {
+        let imported = false;
         setupError(null);
         const phrase = Passphrase.canonical($('import-phrase').value);
         const bad = Passphrase.validate(phrase);
@@ -702,6 +709,7 @@
             Editor.load(doc.content);
             openInEditor(false);
             status('Imported — save the file');
+            imported = true;
             return true;
         } catch (e) {
             setupError('Could not import: ' + (e.message || e));
@@ -709,6 +717,7 @@
         } finally {
             setBusy(null);
             hideBusy();
+            if (imported) Editor.focus(); // as after an open: the dialog returned the focus to the hidden setup screen
         }
     }
     fileZone('import-file', 'import-btn', importDocx);

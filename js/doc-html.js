@@ -863,6 +863,8 @@ window.DocHtml = (function () {
         if (!source) {
             return null;
         }
+        // Multiple formulas (possibly separated by prose) must keep their delimiters.
+        if (/\$\$|\\[\[\]()]/.test(source)) { return null; }
         const commands = {
             log: 'log', ln: 'ln', exp: 'exp', sin: 'sin', cos: 'cos', tan: 'tan',
             min: 'min', max: 'max', lim: 'lim', mid: ' | ', vert: ' | ',
@@ -884,7 +886,11 @@ window.DocHtml = (function () {
         }
         source = source.replace(/\\(?:left|right)\b/g, '');
         source = source.replace(/\\(?:text|mathrm|mathbf|mathit)\{([^{}]*)\}/g, '$1');
-        source = source.replace(/\\frac\{([^{}]*)\}\{([^{}]*)\}/g, '($1)/($2)');
+        source = source.replace(/\\frac\{([^{}]*)\}\{([^{}]*)\}(\s*[_^])?/g,
+            function (_, top, bottom, script) {
+                const fraction = '(' + top + ')/(' + bottom + ')';
+                return script ? '(' + fraction + ')' + script.trim() : fraction;
+            });
         source = source.replace(/\\sqrt\{([^{}]*)\}/g, '√($1)');
         source = source.replace(/_\{([0-9+\-()]+)\}|_([0-9])/g, function (_, many, one) {
             return scriptChars(many || one, sub);
@@ -894,7 +900,8 @@ window.DocHtml = (function () {
         });
         source = source.replace(/\\(?:quad|qquad)\b/g, ' ');
         source = source.replace(/\\[,;:!]/g, ' ');
-        source = source.replace(/\\([A-Za-z]+)\b/g, function (whole, name) {
+        // A TeX control word ends at a non-letter, including a digit or underscore.
+        source = source.replace(/\\([A-Za-z]+)/g, function (whole, name) {
             return Object.prototype.hasOwnProperty.call(commands, name) ? commands[name] : whole;
         });
         source = source.replace(/-/g, '−').replace(/\s+/g, ' ').trim();

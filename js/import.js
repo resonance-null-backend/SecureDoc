@@ -131,6 +131,29 @@ window.Importer = (function () {
         return rels;
     }
 
+    // Resolve each compatibility wrapper once, before traversing runs or
+    // drawings. Never concatenate alternatives representing the same content.
+    function resolveAlternatives(xml) {
+        const supported = new Set([].concat(NS.w, NS.a, NS.pic, NS.r));
+        const wrappers = Array.from(xml.getElementsByTagNameNS(NS.mc[0], 'AlternateContent'));
+        // Resolve inner choices while prefix declarations on ancestors are still in scope.
+        for (const wrapper of wrappers.reverse()) {
+            if (!xml.documentElement.contains(wrapper)) { continue; }
+            const choice = Array.from(wrapper.children).find(function (node) {
+                if (!is(node, 'mc', 'Choice')) { return false; }
+                const requires = (node.getAttribute('Requires') || '').trim();
+                return requires && requires.split(/\s+/).every(function (prefix) {
+                    return supported.has(node.lookupNamespaceURI(prefix));
+                });
+            });
+            const branch = choice || child(wrapper, 'mc', 'Fallback');
+            if (branch) {
+                while (branch.firstChild) { wrapper.parentNode.insertBefore(branch.firstChild, wrapper); }
+            }
+            wrapper.remove();
+        }
+    }
+
     async function importDocx(bytes) {
         let zip;
         try {
@@ -146,6 +169,7 @@ window.Importer = (function () {
         const ctx = { zip: zip, rels: await readRels(zip, mainPath), media: {}, mediaByPath: new Map(), counter: 0 };
 
         const html = [];
+        resolveAlternatives(xml);
         const body = child(xml.documentElement, 'w', 'body');
         for (const el of blockElements(body)) {
             html.push(is(el, 'w', 'p') ? await paragraphHtml(el, ctx) : await tableHtml(el, ctx));
@@ -188,7 +212,7 @@ window.Importer = (function () {
 
     async function paragraphHtml(p, ctx) {
         let inner = await runsHtml(runsOf(p), ctx);
-        if (!inner.trim()) inner = '<br>';
+        if (!inner) inner = '<br>';
         const jc = attr(child(child(p, 'w', 'pPr'), 'w', 'jc'), 'w', 'val');
         const align = jc === 'center' ? 'center'
             : jc === 'right' || jc === 'end' ? 'right'
@@ -211,13 +235,18 @@ window.Importer = (function () {
 
     async function runHtml(r, ctx) {
         let html = '';
-        for (const pic of pictures(r)) {
-            const id = await mediaId(pic, ctx);
-            if (id) html += '<img data-media-id="' + id + '" src="media://' + id + '" alt="">';
-        }
-
+        const rPr = child(r, 'w', 'rPr');
         let text = '';
         for (let n = r.firstElementChild; n; n = n.nextElementSibling) {
+            // Drawings are inline siblings of w:t. Flush only at an actual image.
+            for (const pic of n.getElementsByTagNameNS('*', 'pic')) {
+                if (!is(pic, 'pic', 'pic')) continue;
+                const id = await mediaId(pic, ctx);
+                if (!id) continue;
+                html += formattedText(text, rPr);
+                text = '';
+                html += '<img data-media-id="' + id + '" src="media://' + id + '" alt="">';
+            }
             if (NS.w.indexOf(n.namespaceURI) < 0) continue;
             switch (n.localName) {
                 case 't': text += n.textContent; break;
@@ -227,30 +256,17 @@ window.Importer = (function () {
                 case 'footnoteReference': case 'endnoteReference': text += '[' + (attr(n, 'w', 'id') || '') + ']'; break;
             }
         }
-        if (!text) return html;
+        return html + formattedText(text, rPr);
+    }
 
-        const rPr = child(r, 'w', 'rPr');
+    function formattedText(text, rPr) {
+        if (!text) return '';
         let piece = esc(text).replace(/\n/g, '<br>');
         const u = attr(child(rPr, 'w', 'u'), 'w', 'val');
         if (u && u !== 'none') piece = '<u>' + piece + '</u>';
         if (onOff(child(rPr, 'w', 'i'))) piece = '<i>' + piece + '</i>';
         if (onOff(child(rPr, 'w', 'b'))) piece = '<b>' + piece + '</b>';
-        return html + piece;
-    }
-
-    /** pic:pic elements in a run, skipping mc:Fallback copies of the same drawing. */
-    function pictures(r) {
-        const out = [];
-        for (const uri of NS.pic) {
-            for (const pic of r.getElementsByTagNameNS(uri, 'pic')) {
-                let fallback = false;
-                for (let a = pic.parentNode; a && a !== r; a = a.parentNode) {
-                    if (is(a, 'mc', 'Fallback')) { fallback = true; break; }
-                }
-                if (!fallback) out.push(pic);
-            }
-        }
-        return out;
+        return piece;
     }
 
     /** Copies the picture's image into the media store (once per image part); null if unavailable. */
@@ -268,17 +284,24 @@ window.Importer = (function () {
         return id;
     }
 
+    function visibleRows(tbl) {
+        return unwrap(tbl, 'tr').filter(function (tr) {
+            return !child(child(tr, 'w', 'trPr'), 'w', 'del');
+        });
+    }
+
     async function tableHtml(tbl, ctx) {
+        const rows = visibleRows(tbl);
+        if (!rows.length) return '';
         let html = '<table class="doc-table"><tbody>';
-        for (const tr of unwrap(tbl, 'tr')) {
+        for (const tr of rows) {
             html += '<tr>';
             for (const tc of unwrap(tr, 'tc')) {
                 const parts = [];
                 for (const p of cellParagraphs(tc)) {
-                    const inner = await runsHtml(runsOf(p), ctx);
-                    if (inner.trim()) parts.push(inner);
+                    parts.push(await paragraphHtml(p, ctx));
                 }
-                const content = parts.join(' ').trim();
+                const content = parts.join('');
                 const fill = cellFill(tc, tbl);
                 html += (fill ? '<td style="background-color:' + fill + '">' : '<td>')
                     + (content || '<br>') + '</td>';
@@ -301,12 +324,12 @@ window.Importer = (function () {
         return out;
     }
 
-    /** A cell's paragraphs; a nested table contributes its cells' text inline. */
+    /** Keep paragraph boundaries when flattening nested tables. */
     function cellParagraphs(tc) {
         const out = [];
         for (const el of blockElements(tc)) {
             if (is(el, 'w', 'p')) out.push(el);
-            else unwrap(el, 'tr').forEach(function (tr) {
+            else visibleRows(el).forEach(function (tr) {
                 unwrap(tr, 'tc').forEach(function (inner) { out.push.apply(out, cellParagraphs(inner)); });
             });
         }

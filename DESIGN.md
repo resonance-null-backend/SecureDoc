@@ -375,6 +375,19 @@ entire ZIP body is deliberately readable without a passphrase.
   `Content-Security-Policy` `<meta>` in `index.html` backs it up: only the app's own scripts, images
   only from itself, `blob:` and `data:`, `connect-src 'self' blob:`, no frames, forms or `<base>`.
   Opening a document therefore never tells anyone that it was opened.
+- **Conversation paste** (`js/chat-paste.js`, SecureDoc only) recognizes both speaker roles from
+  ChatGPT's clipboard HTML, including mixed message/turn markup, or from explicit speaker labels
+  in a text transcript. It sanitizes
+  each message with the shared `DocHtml.paste`, then builds the layout from ordinary document
+  tables and indents: a cell with fill `#fafafa` and radius 6 px, user questions in nested cells
+  with fill `#f2f2f2` and an 80 px indent, answers outside the inner cells, Roboto Serif text.
+  Headings, emphasis, lists, tables, code, MathML and safe links remain editable. There is no
+  new stored format. A single response or unlabelled text uses the ordinary paste rules.
+  The `js/chat-copy.js` helper builds self-contained browser bookmarks from the Import panel.
+  They extract the current ChatGPT page's loaded messages in order, make a semantic clipboard
+  fragment (or a static HTML download), and never call a remote API, download external images,
+  read account credentials or create a public link.
+  Open `tools/chat-paste-tests.html` directly in a browser to check extraction, layout and round trip.
 - The wordlist `js/wordlist.js` is the official BIP-39 English list: 2048 words, SHA-256 of the list
   (words joined by LF, with a trailing LF) = `2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda`.
 - **The font** (§4a) — open any document and check that the text is drawn in Roboto Flex, not the

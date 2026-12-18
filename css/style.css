@@ -352,6 +352,16 @@ body { isolation: isolate; }
 }
 .link-btn:hover { color: var(--s-accent-hover); text-decoration: underline; }
 .link-btn:focus-visible { outline: 2px solid var(--s-accent); outline-offset: 2px; }
+.chatgpt-copy-help { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--s-divider); }
+.chatgpt-copy-help .link-btn { display: block; font-size: 14px; font-weight: 600; }
+.chatgpt-copy-help span { display: block; margin-top: 5px; color: var(--s-ink-2); font-size: 13px; line-height: 1.4; }
+#chatgpt-copy-dialog { max-width: min(540px, calc(100vw - 32px)); }
+.chatgpt-copy-steps { padding-left: 22px; line-height: 1.65; }
+.chatgpt-copy-steps li { padding: 3px 0; }
+.chatgpt-bookmark { display: inline-block; padding: 3px 9px; border: 1px solid var(--border); border-radius: 6px; color: var(--accent); background: #f6f8fa; font-weight: 600; text-decoration: none; cursor: grab; }
+.chatgpt-bookmark:hover { border-color: var(--accent); text-decoration: underline; }
+.chatgpt-copy-note { font-size: 13px; line-height: 1.5; }
+#chatgpt-bookmark-address { width: 100%; font-family: monospace; font-size: 12px; overflow-wrap: anywhere; }
 
 #setup-view textarea.phrase,
 #setup-view input.text-field {

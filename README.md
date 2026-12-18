@@ -13,6 +13,17 @@ logic, no build step and nothing to install.
 - Tables: add/remove rows and columns, cell fill colour.
 - Images: insert from a file or the clipboard, resize.
 - Formulas copied from ChatGPT as rendered math or as readable plain text without LaTeX delimiters.
+- ChatGPT conversations: select the messages in the chat (Ctrl+A for the entire rendered page,
+  when the message roles are present in the copied HTML), copy (Ctrl+C) and paste (Ctrl+V).
+  Questions are indented in darker cells and answers follow in a rounded, light-grey table in
+  Roboto Serif. Rich-text formatting is kept. Labelled plain-text conversations are supported too.
+- For a one-click export of the currently open ChatGPT conversation, use **Import → Copy or
+  export one ChatGPT chat** to install a bookmark. Click it on chatgpt.com to copy the loaded
+  conversation, then paste it into a new or open document in SecureDoc. The HTML-download bookmark
+  creates a local file; open it in a browser, select all, copy and paste into SecureDoc. Scroll
+  up first in long conversations so their earlier messages are loaded. Both bookmarks run locally
+  on the open page, without account-wide exports, public links, API calls or browser extensions.
+  Remotely hosted images are not downloaded.
 - Section dividers: ornaments, arrows and composed rules, from a drop-down.
 - A background around the page: six colours, patterns from dots to a Penrose tiling, and a few
   optical illusions, two of them animated. The choice is a view preference, not part of the file.
@@ -111,6 +122,8 @@ There are no automated tests. Manual checks:
 - **The passphrase checks pass:** open `tools/open-tests.html` over the local server — every
   line green (the canonical phrase, the word count, finding a word that is not in the list — and
   that none of it writes to browser storage).
+- **Conversation paste:** open `tools/chat-paste-tests.html` directly in a browser. It checks the
+  message layout, formatting, ordinary paste, Undo/Redo and the `.sdoc` round trip.
 - **Vendored libraries are unmodified:**
   ```bash
   cd js/vendor && sha256sum -c SHA256SUMS
@@ -133,6 +146,8 @@ js/byte-utils.js      — byte helpers shared by zip.js and sdoc.js
 js/zip.js             — ZIP container
 js/import.js          — DOCX import
 js/doc-html.js        — document HTML contract (sanitizing, shared with webchat)
+js/chat-paste.js      — SecureDoc's conversation-aware clipboard adapter
+js/chat-copy.js       — local single-chat copy/download bookmarklets and their setup dialog
 js/editor-core.js     — editor commands (shared with webchat)
 js/passphrase.js      — generating, normalising and checking the 12 words
 js/wordlist.js        — the BIP-39 English wordlist

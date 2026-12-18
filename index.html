@@ -145,6 +145,10 @@
                 <div class="action-row">
                     <button id="import-btn" class="quiet" type="button">Import</button>
                 </div>
+                <div class="chatgpt-copy-help">
+                    <button id="chatgpt-copy-help" class="link-btn" type="button">Copy or export one ChatGPT chat</button>
+                    <span>Use a browser bookmark instead of an account-wide data export.</span>
+                </div>
             </div>
         </div>
 
@@ -378,6 +382,21 @@
     </div>
 </div>
 
+<!-- ── One-chat export bookmark setup ── -->
+<dialog id="chatgpt-copy-dialog" aria-labelledby="chatgpt-copy-title">
+    <h3 id="chatgpt-copy-title">Copy one ChatGPT chat</h3>
+    <p class="muted">Install a bookmark once, then use it on any open chat at chatgpt.com.</p>
+    <ol class="chatgpt-copy-steps">
+        <li>Show the bookmarks bar in Chrome or Edge (Ctrl+Shift+B).</li>
+        <li>Drag <a id="chatgpt-copy-bookmark" class="chatgpt-bookmark" draggable="true" href="#">Copy ChatGPT chat</a> onto the bar.</li>
+        <li>Open a ChatGPT conversation and click the bookmark. Create or open a document in SecureDoc and paste (Ctrl+V).</li>
+    </ol>
+    <p>Prefer a file? Drag <a id="chatgpt-save-bookmark" class="chatgpt-bookmark" draggable="true" href="#">Save chat as HTML</a> instead. Open the downloaded file in your browser, select all (Ctrl+A), copy (Ctrl+C) and paste into SecureDoc.</p>
+    <p class="muted chatgpt-copy-note">If dragging is unavailable, click a bookmark above to select its address, copy it, and paste it into a new bookmark's URL field. The helper copies the messages loaded on the page; scroll up first for long chats. No data is sent anywhere.</p>
+    <textarea id="chatgpt-bookmark-address" rows="3" readonly hidden aria-label="Bookmark address"></textarea>
+    <menu><button id="chatgpt-copy-done" class="primary" type="button">Done</button></menu>
+</dialog>
+
 <!-- ── Add / edit hyperlink dialog ── -->
 <dialog id="link-dialog">
     <h3>Add link</h3>
@@ -443,6 +462,8 @@
 <script src="js/sdoc.js"></script>
 <script src="js/import.js"></script>
 <script src="js/doc-html.js"></script>
+<script src="js/chat-paste.js"></script>
+<script src="js/chat-copy.js"></script>
 <script src="js/editor-core.js"></script>
 <script src="js/app.js"></script>
 </body>

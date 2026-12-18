@@ -7,6 +7,8 @@ The passphrase, the text and imported files **never leave the page**: protection
 import all happen in the browser, and the page makes no network requests. There is no server-side
 logic, no build step and nothing to install.
 
+**Try it online:** <https://stolario.github.io/SecureDoc/> (GitHub Pages, published from `main`).
+
 ## Features
 
 - Formatting: bold, italic, underline, hyperlinks, font size, alignment, indentation.
@@ -39,7 +41,8 @@ places — on every machine.
 
 Open **`index.html`** in a browser — on Windows, double-clicking `run.bat` does just that. There is
 nothing to install, nothing to build and no server: the page is the whole application. The same
-folder can also be dropped on any static HTTPS host as it is.
+folder can also be dropped on any static HTTPS host as it is — that is how the
+[GitHub Pages copy](https://stolario.github.io/SecureDoc/) is served, straight from the root of `main`.
 
 Running from disk costs one thing: Chrome will not start a Web Worker from `file://`, so the key
 derivation runs on the main thread and saving or opening a protected document holds the page for a

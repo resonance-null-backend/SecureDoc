@@ -24,3 +24,7 @@ CLAUDE.md
 
 # The variable font the tuner loads for trying axes out (1.7 MB, not part of the app)
 tools/fonts/
+
+# Kept on this machine only
+GOOGLE_DRIVE_OPTIONS.md
+debug.log
